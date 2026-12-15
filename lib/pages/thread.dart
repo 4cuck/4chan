@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:chan/main.dart';
 import 'package:chan/models/attachment.dart';
+import 'package:chan/models/board.dart';
 import 'package:chan/models/thread.dart';
 import 'package:chan/pages/master_detail.dart';
 import 'package:chan/pages/overscroll_modal.dart';
@@ -1925,9 +1926,15 @@ class ThreadPageState extends State<ThreadPage> {
   @override
   Widget build(BuildContext context) {
     _parentTab = context.watchIdentity<PersistentBrowserTab?>();
+    final tabBoardKey = context.select<PersistentBrowserTab?, BoardKey?>(
+      (t) => t?.boardKey,
+    );
     final imageboard = context.watch<Imageboard>();
     final site = imageboard.site;
     final theme = context.watch<SavedTheme>();
+    final isDetailPaneForSameBoard =
+        (context.watch<MasterDetailLocation?>()?.isDetail ?? false) &&
+        tabBoardKey == widget.thread.boardKey;
     final titleText =
         (persistentState.thread?.title ??
                 site.getThreadFromCatalogCache(widget.thread)?.title)
@@ -1941,20 +1948,19 @@ class ThreadPageState extends State<ThreadPage> {
     String title;
     if (site.supportsMultipleBoards && !site.hasSharedIdSpace) {
       if (titleText != null) {
-        title = '${site.formatBoardName(widget.thread.board)} - $titleText';
+        if (isDetailPaneForSameBoard ||
+            imageboard.persistence.maybeGetBoard(widget.thread.board)?.icon !=
+                null) {
+          title = titleText;
+        } else {
+          title = '${site.formatBoardName(widget.thread.board)} - $titleText';
+        }
       } else {
         title =
             '${site.formatBoardNameWithoutTrailingSlash(widget.thread.board)}/${widget.thread.id}';
       }
     } else {
       title = titleText ?? 'Thread ${widget.thread.id}';
-    }
-    if (persistentState.thread?.isDeleted ?? false) {
-      title = '(Deleted) $title';
-    } else if (persistentState.thread?.isArchived ?? false) {
-      title = '(Archived) $title';
-    } else if (persistentState.thread?.isLocked ?? false) {
-      title = '(Locked) $title';
     }
     final watch = context.select<Persistence, ThreadWatch?>(
       (_) => persistentState.threadWatch,
@@ -2023,7 +2029,7 @@ class ThreadPageState extends State<ThreadPage> {
                   onTap: () {
                     alert(
                       context,
-                      'Thread title',
+                      '${imageboard.site.formatBoardNameWithoutTrailingSlash(widget.thread.board)}/${widget.thread.id}',
                       title,
                       actions: {
                         if (_parentTab?.board?.toLowerCase() !=
@@ -2041,15 +2047,20 @@ class ThreadPageState extends State<ThreadPage> {
                   child: Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 8),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: isDetailPaneForSameBoard
+                          ? MainAxisAlignment.start
+                          : MainAxisAlignment.center,
+                      mainAxisSize: isDetailPaneForSameBoard
+                          ? MainAxisSize.max
+                          : MainAxisSize.min,
                       children: [
                         if (persistentState.incognito)
                           const Padding(
                             padding: EdgeInsets.only(right: 6),
                             child: Icon(CupertinoIcons.eyeglasses),
                           ),
-                        if (ImageboardRegistry.instance.count > 1)
+                        if (ImageboardRegistry.instance.count > 1 &&
+                            !isDetailPaneForSameBoard)
                           Padding(
                             padding: const EdgeInsets.only(right: 6),
                             child: ImageboardIcon(
@@ -2060,6 +2071,21 @@ class ThreadPageState extends State<ThreadPage> {
                           const Padding(
                             padding: EdgeInsets.only(right: 6),
                             child: NSFWLabel(),
+                          ),
+                        if (bestEffortThread?.isDeleted ?? false)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: Icon(CupertinoIcons.trash, size: 16),
+                          )
+                        else if (bestEffortThread?.isArchived ?? false)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: Icon(CupertinoIcons.archivebox, size: 16),
+                          )
+                        else if (bestEffortThread?.isLocked ?? false)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: Icon(CupertinoIcons.lock, size: 16),
                           ),
                         Flexible(
                           child: AutoSizeText(

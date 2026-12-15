@@ -262,6 +262,8 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
  	bool? lastOnePane;
 	late bool onePane;
 	late final EasyListenable _rebuild;
+	late final _masterScrollTracker = ScrollTracker(parent: context.read<ScrollTracker?>());
+	late final _detailScrollTracker = ScrollTracker(parent: context.read<ScrollTracker?>());
 
 	/// To override
 	List<MultiMasterPane> paneCreator();
@@ -381,6 +383,7 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 			}
 		}
 		else {
+			_detailScrollTracker.reset();
 			detailKey.currentState?.popUntil((route) => route.isFirst);
 		}
 		setState(() {});
@@ -452,9 +455,14 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 									key: _masterPaneKeys.putIfAbsent(entry.key, () => GlobalKey(debugLabel: '${widget.id} _masterPaneKeys[${entry.key}]')),
 									child: AnimatedBuilder(
 										animation: _tabController,
-										builder: (context, child) => entry.key == _tabController.index ? child! : PrimaryScrollController.none(
-											child: child!
-										),
+										builder: (context, child) {
+											final controller = entry.key == _tabController.index ? PrimaryScrollController.maybeOf(context) : null;
+											// Keep the wrapper in both branches to preserve child state.
+											return controller == null ? PrimaryScrollController.none(child: child!) : PrimaryScrollController(
+												controller: controller,
+												child: child!
+											);
+										},
 										child: Builder(
 											builder: (context) => entry.value.buildMaster(context, () => _onNewValue(entry.value), !onePane)
 										)
@@ -532,7 +540,16 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 				)
 			)
 		);
+		final masterPane = ScrollTrackerScope(tracker: _masterScrollTracker, child: masterNavigator);
+		final detailPane = ScrollTrackerScope(tracker: _detailScrollTracker, child: detailNavigator);
 		if (lastOnePane != null && lastOnePane != onePane) {
+			if (onePane) {
+				WidgetsBinding.instance.addPostFrameCallback((_) {
+					if (mounted && onePane) {
+						_detailScrollTracker.reset();
+					}
+				});
+			}
 			ScrollTrackerNavigatorObserver.withoutHaptics(() {
 				final pane = panes[_tabController.index];
 				if (onePane && pane.currentValue.value != null) {
@@ -560,7 +577,7 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 			),
 			child: onePane ? Provider.value(
 				value: MasterDetailLocation.onePaneMaster,
-				child: masterNavigator
+				child: masterPane
 			) : (horizontalSplit ? Row(
 				children: [
 					Flexible(
@@ -568,11 +585,12 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 						child: PrimaryScrollController.none(
 							child: Provider.value(
 								value: MasterDetailLocation.twoPaneHorizontalMaster,
-								child: masterNavigator
+								child: masterPane
 							)
 						)
 					),
 					VerticalDivider(
+						thickness: 1,
 						width: 0,
 						color: ChanceTheme.primaryColorWithBrightness20Of(context)
 					),
@@ -580,7 +598,7 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 						flex: twoPaneSplitDenominator - settings.twoPaneSplit,
 						child: Provider.value(
 							value: MasterDetailLocation.twoPaneHorizontalDetail,
-							child: detailNavigator
+							child: detailPane
 						)
 					)
 				]
@@ -591,11 +609,12 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 						child: PrimaryScrollController.none(
 							child: Provider.value(
 								value: MasterDetailLocation.twoPaneVerticalMaster,
-								child: masterNavigator
+								child: masterPane
 							)
 						)
 					),
 					Divider(
+						thickness: 1,
 						height: 0,
 						color: ChanceTheme.primaryColorWithBrightness20Of(context)
 					),
@@ -604,7 +623,7 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 							transformation: (context, data) => data.removePadding(removeTop: true),
 							child: Provider.value(
 								value: MasterDetailLocation.twoPaneVerticalDetail,
-								child: detailNavigator
+								child: detailPane
 							)
 						)
 					)
@@ -621,6 +640,8 @@ abstract class _MultiMasterDetailPageState<S extends _MultiMasterDetailPage> ext
 			pane.dispose();
 		}
 		_rebuild.dispose();
+		_masterScrollTracker.dispose();
+		_detailScrollTracker.dispose();
 	}
 }
 

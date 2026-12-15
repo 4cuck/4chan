@@ -1588,7 +1588,7 @@ final appearanceSettings = [
     setting: Settings.showListPositionIndicatorsOnLeftSetting,
     children: const {true: (null, 'Left'), false: (null, 'Right')},
   ),
-  if (Platform.isAndroid && Settings.featureStatusBarWorkaround)
+  if (Settings.featureStatusBarWorkaround)
     const SwitchSettingWidget(
       description: 'Use status bar workaround',
       icon: CupertinoIcons.device_phone_portrait,

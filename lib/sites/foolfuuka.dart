@@ -473,7 +473,7 @@ class FoolFuukaArchive extends ImageboardSiteArchive {
 		await checkBoards(query.boards, priority: priority, cancelToken: cancelToken);
 		final response = await client.getUri(
 			Uri.https(baseUrl, '/_/search/${{
-				'text': query.query,
+				if (query.query.isNotEmpty) 'text': query.query,
 				'page': page.toString(),
 				if (query.boards.isNotEmpty) 'boards': query.boards.join('.'),
 				if (query.mediaFilter != MediaFilter.none) 'filter': query.mediaFilter == MediaFilter.onlyWithMedia ? 'text' : 'image',
@@ -519,7 +519,11 @@ class FoolFuukaArchive extends ImageboardSiteArchive {
 				return null;
 			}
 			final board = data.attributes['data-board']!;
-			final id = data.id.parseInt;
+			final id = data.id.tryParseInt;
+			if (id == null) {
+				// ghost post
+				return null;
+			}
 			final asLink = _decodeUrl(Uri.parse(data.querySelector('.post_controls a.parent')!.attributes['href']!))!;
 			Attachment? attachment;
 			final img = data.querySelector('img.post_image');
@@ -557,22 +561,34 @@ class FoolFuukaArchive extends ImageboardSiteArchive {
 			}
 			ImageboardFlag? flag;
 			if (data.querySelector('.flag') case final flagElement?) {
-				final pathParts = Uri.parse(flagElement.parent!.attributes['href']!).pathSegments;
-				final String imagePath;
-				if (pathParts[1] == 'troll_country') {
-					// /$board/troll_country/$code
-					imagePath = '/image/flags/${pathParts[0]}/${pathParts[2].toLowerCase()}.gif';
+				final href = flagElement.parent!.attributes['href'];
+				final String? imagePath;
+				if (href != null) {
+					final pathParts = Uri.parse(href).pathSegments;
+					if (pathParts[1] == 'troll_country') {
+						// /$board/troll_country/$code
+						imagePath = '/image/flags/${pathParts[0]}/${pathParts[2].toLowerCase()}.gif';
+					}
+					else {
+						// /$board/country/$code
+						imagePath = '/image/country/${pathParts[2].toLowerCase()}.gif';
+					}
+				}
+				else if (flagElement.classes.tryFirstWhere((c) => c.startsWith('flag-')) case final flagClass?) {
+					imagePath = '/image/country/${flagClass.substring(5).toLowerCase()}.gif';
 				}
 				else {
-					// /$board/country/$code
-					imagePath = '/image/country/${pathParts[2].toLowerCase()}.gif';
+					// No idea
+					imagePath = null;
 				}
-				flag = ImageboardFlag(
-					imageHeight: 11,
-					imageWidth: 16,
-					name: flagElement.attributes['title']!.beforeFirst('.'),
-					imageUrl: Uri.https(staticUrl, imagePath).toString()
-				);
+				if (imagePath != null) {
+					flag = ImageboardFlag(
+						imageHeight: 11,
+						imageWidth: 16,
+						name: flagElement.attributes['title']!.beforeFirst('.'),
+						imageUrl: Uri.https(staticUrl, imagePath).toString()
+					);
+				}
 			}
 			final asPost = Post(
 				board: board,

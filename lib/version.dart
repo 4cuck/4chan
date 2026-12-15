@@ -1,1 +1,1 @@
-const kChanceVersion = '1.3.0+154';
+const kChanceVersion = '1.3.0+155';

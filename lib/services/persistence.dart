@@ -1157,6 +1157,12 @@ class Persistence extends ChangeNotifier {
             .map((v) => '${imageboard.key}/${v.board.toLowerCase()}/${v.id}'),
       ),
     );
+    toPreserve.addAll(
+      tabs.map(
+        (t) =>
+            '${t.imageboardKey}/${t.thread?.board.toLowerCase()}/${t.thread?.id}',
+      ),
+    );
 
     final toDelete = sharedThreadStateBox.mapEntries
         .where((entry) {
